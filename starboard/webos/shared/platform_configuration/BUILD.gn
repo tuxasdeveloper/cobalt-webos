@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+
+import("//starboard/build/config/toolchain_variables.gni")
+
+declare_args() {
+  webos_cflags = []
+  webos_cxxflags = []
+  webos_ldflags = []
+  webos_asmflags = []
+}
+
+config("platform_configuration") {
+  cflags = webos_cflags
+  cflags_cc = webos_cxxflags
+  ldflags = webos_ldflags
+  asmflags = webos_asmflags
+  if (current_cpu == "arm64") {
+    cflags += [ "-fsigned-char" ]
+  }
+  if (is_starboard_toolchain) {
+    defines = [
+      "EGL_NO_X11",
+      "__STDC_FORMAT_MACROS",
+    ]
+    configs = [
+      "//base/third_party/symbolize:symbolize_config",
+      "//starboard/build/config:starboard",
+    ]
+  }
+}

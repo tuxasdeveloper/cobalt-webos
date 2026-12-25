@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+
+assert(target_cpu == "arm64", "Wrong target_cpu for webos-arm64.")
+
+if (current_toolchain == default_toolchain &&
+    build_with_separate_cobalt_toolchain) {
+  import("//starboard/build/config/modular/arm64/configuration.gni")
+  platform_tests_path =
+      "//starboard/linux/shared:starboard_platform_tests($starboard_toolchain)"
+  cobalt_font_package = "standard"
+} else {
+  import("//starboard/linux/shared/platform_configuration/configuration.gni")
+  sabi_path = "//starboard/sabi/arm64/sabi-v$sb_api_version.json"
+  sb_evergreen_compatible_use_libunwind = use_evergreen
+}

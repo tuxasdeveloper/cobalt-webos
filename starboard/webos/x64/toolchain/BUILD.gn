@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+
+import("//starboard/webos/shared/toolchain.gni")
+
+webos_toolchain("starboard") {
+  cpu = "x64"
+  starboard = true
+}
+
+webos_toolchain("native_target") {
+  cpu = "x64"
+  starboard = false
+}

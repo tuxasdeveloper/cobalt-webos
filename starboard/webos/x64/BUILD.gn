@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+
+group("starboard_platform") {
+  public_deps = [ "//starboard/webos/shared:starboard_platform" ]
+}
+
+if (sb_is_modular && !sb_is_evergreen) {
+  group("starboard_platform_with_main") {
+    public_deps = [ ":starboard_platform" ]
+  }
+}

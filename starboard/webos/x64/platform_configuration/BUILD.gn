@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+
+import("//starboard/build/config/toolchain_variables.gni")
+
+config("platform_configuration") {
+  if (is_default_toolchain && build_with_separate_cobalt_toolchain) {
+    configs = [ "//starboard/build/config/modular/x64" ]
+  } else if (is_starboard_toolchain || is_native_toolchain) {
+    configs = [ "//starboard/webos/shared/platform_configuration" ]
+  }
+  if (is_starboard_toolchain) {
+    configs += [ "//starboard/build/config/sabi" ]
+  }
+}

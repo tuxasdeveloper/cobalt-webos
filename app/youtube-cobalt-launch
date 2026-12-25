@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+
+APP_ID="@APP_ID@"
+case "${HOME:-}" in
+    /?*) profile_root="$HOME" ;;
+    *)   profile_root="@PROFILE_ROOT@" ;;
+esac
+profile="$profile_root/$APP_ID"
+if [ ! -d "$profile" ]; then
+    mkdir -m 0700 "$profile" 2>/dev/null || [ -d "$profile" ]
+fi
+if [ -L "$profile" ] || [ ! -O "$profile" ]; then
+    echo "Cobalt profile is not owned by the launching user: $profile" >&2
+    exit 1
+fi
+chmod 0700 "$profile"
+HOME="$profile"
+# Route playback through the webOS media stream category instead of the
+# default application category.
+PULSE_SINK="${PULSE_SINK:-pmedia}"
+export APP_ID HOME PULSE_SINK
+
+# Use the immutable factory Evergreen image for these development builds.
+# SAM passes the launch parameters, which can hold a deep link, as an argument.
+exec "@COBALT_LOADER@" --evergreen_lite --url=https://www.youtube.com/tv "$@"

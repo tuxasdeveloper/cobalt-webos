@@ -1,0 +1,15 @@
+cobalt-webos
+
+These files are adapted from Cobalt (https://github.com/youtube/cobalt),
+Copyright The Cobalt Authors, licensed under the Apache License 2.0:
+
+  starboard/webos/shared/audio_sink_pulse_webos.cc
+  starboard/webos/shared/run_starboard_main.cc
+  starboard/webos/shared/system_egl.cc
+  starboard/webos/shared/system_get_extensions.cc
+
+patches/0001-register-webos-starboard.patch changes files of Cobalt, Chromium
+and Crashpad. Those files keep the licences of their projects.
+
+YouTube and Cobalt are names of Google LLC. This project is not affiliated
+with Google.

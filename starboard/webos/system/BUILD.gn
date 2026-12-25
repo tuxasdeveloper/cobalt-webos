@@ -1,0 +1,13 @@
+# Libraries that come from the webOS image instead of from the Cobalt source.
+
+import("//build/config/linux/pkg_config.gni")
+
+pkg_config("protobuf_lite_config") {
+  packages = [ "protobuf-lite" ]
+}
+
+# The runtime for code that protoc generates. It must be of the same version
+# as webos_protoc.
+group("protobuf_lite") {
+  public_configs = [ ":protobuf_lite_config" ]
+}

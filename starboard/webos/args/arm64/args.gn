@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+
+import("//cobalt/build/configs/webos-arm64/args.gn")
+
+build_type = "qa"
+is_official_build = true
+is_debug = false
+symbol_level = 1
+exclude_unwind_tables = false

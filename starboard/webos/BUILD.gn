@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+
+if (current_toolchain == default_toolchain) {
+  group("webos_loader") {
+    deps = [ "//starboard/loader_app($starboard_toolchain)" ]
+  }
+}

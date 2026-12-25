@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+
+import("//cobalt/build/configs/webos-x64/args.gn")
+
+build_type = "qa"
+is_official_build = true
+is_debug = false
+symbol_level = 1
+exclude_unwind_tables = false
+
+# The webOS x86-64 dynamic loader is installed in /lib, not /lib64.
+webos_ldflags = [ "-Wl,--dynamic-linker=/lib/ld-linux-x86-64.so.2" ]

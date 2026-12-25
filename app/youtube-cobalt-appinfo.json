@@ -1,0 +1,21 @@
+{
+    "id": "com.webos.app.youtube.cobalt",
+    "version": "1.0.0",
+    "vendor": "webOS OSE",
+    "type": "native",
+    "main": "launch",
+    "title": "YouTube (Cobalt)",
+    "icon": "icon.png",
+    "visible": true,
+    "nativeLifeCycleInterfaceVersion": 2,
+    "requiredPermissions": [
+        "application.operation",
+        "mediacontroller.query",
+        "mediacontroller.management",
+        "networkconnection.query",
+        "settings.query",
+        "memorymanager.query",
+        "audiofocus.operation",
+        "tts.operation"
+    ]
+}

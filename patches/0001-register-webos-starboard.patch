@@ -1,0 +1,634 @@
+Subject: [PATCH] Register the webOS Starboard loader platforms
+
+Upstream-Status: Inappropriate [webOS OSE platform overlay]
+
+--- a/starboard/build/platforms.py
++++ b/starboard/build/platforms.py
+@@ -24,6 +24,8 @@
+   INTERNAL_PLATFORMS = {}
+ 
+ PLATFORMS = {
++    'webos-x64': 'starboard/webos/x64',
++    'webos-arm64': 'starboard/webos/arm64',
+     'stub': 'starboard/stub',
+     'linux-x64x11': 'starboard/linux/x64x11',
+     'linux-x64x11-egl': 'starboard/linux/x64x11/egl',
+--- a/starboard/build/config/starboard_target_type.gni
++++ b/starboard/build/config/starboard_target_type.gni
+@@ -56,7 +56,9 @@
+       "//starboard/egl_and_gles",
+       "//starboard/shared/starboard:feature_list",
+     ]
+-    if (!sb_is_evergreen) {
++    # The webOS image supplies the native Starboard for the separate core.
++    if (!sb_is_evergreen || starboard_path == "starboard/webos/x64" ||
++        starboard_path == "starboard/webos/arm64") {
+       public_deps += [ "//$starboard_path:starboard_platform" ]
+     }
+     if (is_cobalt_hermetic_build) {
+--- a/starboard/linux/shared/BUILD.gn
++++ b/starboard/linux/shared/BUILD.gn
+@@ -221,10 +221,41 @@
+     "//starboard/shared/stub/window_get_diagonal_size_in_inches.cc",
+   ]
+ 
++  if (starboard_path == "starboard/webos/x64" ||
++      starboard_path == "starboard/webos/arm64") {
++    # The webOS platform adds the media session extension, takes network
++    # status from Connection Manager and brings its own PulseAudio sink, audio
++    # sink buffer size, microphone and speech synthesis.
++    sources -= [
++      "//starboard/linux/shared/audio_sink_type_dispatcher.cc",
++      "//starboard/linux/shared/media_is_audio_supported.cc",
++      "//starboard/linux/shared/media_is_video_supported.cc",
++      "//starboard/linux/shared/system_get_extensions.cc",
++      "//starboard/shared/linux/system_network_status.cc",
++      "//starboard/shared/pulse/pulse_audio_sink_type.cc",
++      "//starboard/shared/pulse/pulse_audio_sink_type.h",
++      "//starboard/shared/pulse/pulse_dynamic_load_dispatcher.cc",
++      "//starboard/shared/pulse/pulse_dynamic_load_dispatcher.h",
++      "//starboard/shared/egl/system_egl.cc",
++      "//starboard/shared/starboard/audio_sink/audio_sink_get_min_buffer_size_in_frames.cc",
++      "//starboard/linux/shared/microphone/microphone_impl.cc",
++      "//starboard/shared/stub/speech_synthesis_cancel.cc",
++      "//starboard/shared/stub/speech_synthesis_is_supported.cc",
++      "//starboard/shared/stub/speech_synthesis_speak.cc",
++    ]
++    sources += [ "//starboard/webos/shared/media_support.cc" ]
++  }
++
+   sources += common_player_sources
+ 
+   sources -= [ "//starboard/shared/starboard/player/player_set_bounds.cc" ]
+ 
++  if (starboard_path == "starboard/webos/x64" ||
++      starboard_path == "starboard/webos/arm64") {
++    # The webOS platform chooses the player backend.
++    sources -= [ "//starboard/shared/starboard/player/player_create.cc" ]
++  }
++
+   if (is_starboard) {
+     sources += [
+       "//starboard/shared/starboard/loader_app_metrics.cc",
+@@ -303,6 +334,10 @@
+   }
+ 
+   defines = []
++  if (starboard_path == "starboard/webos/x64" ||
++      starboard_path == "starboard/webos/arm64") {
++    defines += [ "SB_WEBOS_PUNCHOUT" ]
++  }
+ 
+   if (is_debug || is_devel) {
+     defines += [ "SB_PLAYER_ENABLE_VIDEO_DUMPER" ]
+--- a/cobalt/build/gn.py
++++ b/cobalt/build/gn.py
+@@ -69,6 +69,8 @@
+     'linux-x64x11',
+     'linux-x64x11-modular',
+     'linux-x64x11-no-starboard',
++    'webos-x64',
++    'webos-arm64',
+ ]
+ _COBALT_ANDROID_PLATFORMS = [
+     'android-arm',
+--- /dev/null
++++ b/cobalt/build/configs/webos-x64/args.gn
+@@ -0,0 +1,6 @@
++# SPDX-License-Identifier: Apache-2.0
++
++import("//cobalt/build/configs/evergreen_common.gn")
++
++starboard_target_platform = "webos-x64"
++target_cpu = "x64"
+--- /dev/null
++++ b/cobalt/build/configs/webos-arm64/args.gn
+@@ -0,0 +1,6 @@
++# SPDX-License-Identifier: Apache-2.0
++
++import("//cobalt/build/configs/evergreen_common.gn")
++
++starboard_target_platform = "webos-arm64"
++target_cpu = "arm64"
+--- a/starboard/build/config/BUILD.gn
++++ b/starboard/build/config/BUILD.gn
+@@ -62,7 +62,8 @@
+   # because -rpath=/path/to/something is not a valid linker option (and
+   # everything works fine without it anyway).
+   # Check for |target_os| because this also affects the host (macOS) side.
+-  if (target_os != "ios") {
++  if (target_os != "ios" && starboard_path != "starboard/webos/x64" &&
++      starboard_path != "starboard/webos/arm64") {
+     sb_out_dir =
+         get_label_info("//starboard($starboard_toolchain)", "root_out_dir")
+     ldflags = [ "-Wl,-rpath=" + rebase_path("$sb_out_dir") ]
+--- a/copied_base/base/memory/cobalt_memory_context.h
++++ b/copied_base/base/memory/cobalt_memory_context.h
+@@ -15,6 +15,7 @@
+ #ifndef COPIED_BASE_BASE_MEMORY_COBALT_MEMORY_CONTEXT_H_
+ #define COPIED_BASE_BASE_MEMORY_COBALT_MEMORY_CONTEXT_H_
+ 
++#include <stdint.h>
+ #include <string_view>
+ #include "copied_base/base/base_export.h"
+ 
+--- a/copied_base/base/cpu.h
++++ b/copied_base/base/cpu.h
+@@ -5,6 +5,7 @@
+ #ifndef BASE_CPU_H_
+ #define BASE_CPU_H_
+ 
++#include <stdint.h>
+ #include <string>
+ 
+ #include "base/base_export.h"
+--- a/starboard/linux/shared/player_components_factory.cc
++++ b/starboard/linux/shared/player_components_factory.cc
+@@ -165,6 +165,9 @@
+     SbDrmSystem drm_system) {
+   bool has_gles_support = SbGetGlesInterface();
+ 
++#if defined(SB_WEBOS_PUNCHOUT)
++  has_gles_support = false;  // Native GLES textures cannot be passed as ANGLE IDs.
++#endif
+   if (!has_gles_support) {
+     return output_mode == kSbPlayerOutputModePunchOut;
+   }
+--- a/third_party/crashpad/crashpad/util/file/output_stream_file_writer.cc
++++ b/third_party/crashpad/crashpad/util/file/output_stream_file_writer.cc
+@@ -57,6 +57,7 @@
+ 
+ FileOffset OutputStreamFileWriter::Seek(FileOffset offset, int whence) {
+   NOTREACHED();
++  return -1;
+ }
+ 
+ bool OutputStreamFileWriter::Flush() {
+--- a/third_party/crashpad/crashpad/snapshot/cpu_context.cc
++++ b/third_party/crashpad/crashpad/snapshot/cpu_context.cc
+@@ -174,7 +174,7 @@
+     case kCPUArchitectureRISCV64:
+       return riscv64->pc;
+     default:
+-      NOTREACHED();
++      NOTREACHED_NORETURN();
+   }
+ }
+ 
+@@ -191,7 +191,7 @@
+     case kCPUArchitectureRISCV64:
+       return riscv64->regs[1];
+     default:
+-      NOTREACHED();
++      NOTREACHED_NORETURN();
+   }
+ }
+ 
+@@ -200,11 +200,11 @@
+     case kCPUArchitectureX86:
+     case kCPUArchitectureARM:
+     case kCPUArchitectureARM64:
+-      NOTREACHED();
++      NOTREACHED_NORETURN();
+     case kCPUArchitectureX86_64:
+       return x86_64->xstate.cet_u.ssp;
+     default:
+-      NOTREACHED();
++      NOTREACHED_NORETURN();
+   }
+ }
+ 
+@@ -217,7 +217,7 @@
+     case kCPUArchitectureX86_64:
+       return x86_64->xstate.cet_u.cetmsr != 0;
+     default:
+-      NOTREACHED();
++      NOTREACHED_NORETURN();
+   }
+ }
+ 
+@@ -233,7 +233,7 @@
+     case kCPUArchitectureMIPSEL:
+       return false;
+     default:
+-      NOTREACHED();
++      NOTREACHED_NORETURN();
+   }
+ }
+ 
+--- a/third_party/crashpad/crashpad/snapshot/minidump/module_snapshot_minidump.cc
++++ b/third_party/crashpad/crashpad/snapshot/minidump/module_snapshot_minidump.cc
+@@ -228,13 +228,13 @@
+ std::set<CheckedRange<uint64_t>> ModuleSnapshotMinidump::ExtraMemoryRanges()
+     const {
+   INITIALIZATION_STATE_DCHECK_VALID(initialized_);
+-  NOTREACHED();  // https://crashpad.chromium.org/bug/10
++  NOTREACHED_NORETURN();  // https://crashpad.chromium.org/bug/10
+ }
+ 
+ std::vector<const UserMinidumpStream*>
+ ModuleSnapshotMinidump::CustomMinidumpStreams() const {
+   INITIALIZATION_STATE_DCHECK_VALID(initialized_);
+-  NOTREACHED();  // https://crashpad.chromium.org/bug/10
++  NOTREACHED_NORETURN();  // https://crashpad.chromium.org/bug/10
+ }
+ 
+ bool ModuleSnapshotMinidump::InitializeModuleCrashpadInfo(
+--- a/third_party/crashpad/crashpad/snapshot/minidump/process_snapshot_minidump.cc
++++ b/third_party/crashpad/crashpad/snapshot/minidump/process_snapshot_minidump.cc
+@@ -135,7 +135,7 @@
+ 
+ crashpad::ProcessID ProcessSnapshotMinidump::ParentProcessID() const {
+   INITIALIZATION_STATE_DCHECK_VALID(initialized_);
+-  NOTREACHED();  // https://crashpad.chromium.org/bug/10
++  NOTREACHED_NORETURN();  // https://crashpad.chromium.org/bug/10
+ }
+ 
+ void ProcessSnapshotMinidump::SnapshotTime(timeval* snapshot_time) const {
+@@ -207,7 +207,7 @@
+ std::vector<UnloadedModuleSnapshot> ProcessSnapshotMinidump::UnloadedModules()
+     const {
+   INITIALIZATION_STATE_DCHECK_VALID(initialized_);
+-  NOTREACHED();  // https://crashpad.chromium.org/bug/10
++  NOTREACHED_NORETURN();  // https://crashpad.chromium.org/bug/10
+ }
+ 
+ const ExceptionSnapshot* ProcessSnapshotMinidump::Exception() const {
+@@ -227,7 +227,7 @@
+ 
+ std::vector<HandleSnapshot> ProcessSnapshotMinidump::Handles() const {
+   INITIALIZATION_STATE_DCHECK_VALID(initialized_);
+-  NOTREACHED();  // https://crashpad.chromium.org/bug/10
++  NOTREACHED_NORETURN();  // https://crashpad.chromium.org/bug/10
+ }
+ 
+ std::vector<const MemorySnapshot*> ProcessSnapshotMinidump::ExtraMemory()
+--- a/third_party/crashpad/crashpad/snapshot/minidump/system_snapshot_minidump.cc
++++ b/third_party/crashpad/crashpad/snapshot/minidump/system_snapshot_minidump.cc
+@@ -105,27 +105,27 @@
+ 
+ uint32_t SystemSnapshotMinidump::CPUX86Signature() const {
+   INITIALIZATION_STATE_DCHECK_VALID(initialized_);
+-  NOTREACHED();  // https://crashpad.chromium.org/bug/10
++  NOTREACHED_NORETURN();  // https://crashpad.chromium.org/bug/10
+ }
+ 
+ uint64_t SystemSnapshotMinidump::CPUX86Features() const {
+   INITIALIZATION_STATE_DCHECK_VALID(initialized_);
+-  NOTREACHED();  // https://crashpad.chromium.org/bug/10
++  NOTREACHED_NORETURN();  // https://crashpad.chromium.org/bug/10
+ }
+ 
+ uint64_t SystemSnapshotMinidump::CPUX86ExtendedFeatures() const {
+   INITIALIZATION_STATE_DCHECK_VALID(initialized_);
+-  NOTREACHED();  // https://crashpad.chromium.org/bug/10
++  NOTREACHED_NORETURN();  // https://crashpad.chromium.org/bug/10
+ }
+ 
+ uint32_t SystemSnapshotMinidump::CPUX86Leaf7Features() const {
+   INITIALIZATION_STATE_DCHECK_VALID(initialized_);
+-  NOTREACHED();  // https://crashpad.chromium.org/bug/10
++  NOTREACHED_NORETURN();  // https://crashpad.chromium.org/bug/10
+ }
+ 
+ bool SystemSnapshotMinidump::CPUX86SupportsDAZ() const {
+   INITIALIZATION_STATE_DCHECK_VALID(initialized_);
+-  NOTREACHED();  // https://crashpad.chromium.org/bug/10
++  NOTREACHED_NORETURN();  // https://crashpad.chromium.org/bug/10
+ }
+ 
+ SystemSnapshot::OperatingSystem SystemSnapshotMinidump::GetOperatingSystem()
+@@ -173,12 +173,12 @@
+ 
+ std::string SystemSnapshotMinidump::MachineDescription() const {
+   INITIALIZATION_STATE_DCHECK_VALID(initialized_);
+-  NOTREACHED();  // https://crashpad.chromium.org/bug/10
++  NOTREACHED_NORETURN();  // https://crashpad.chromium.org/bug/10
+ }
+ 
+ bool SystemSnapshotMinidump::NXEnabled() const {
+   INITIALIZATION_STATE_DCHECK_VALID(initialized_);
+-  NOTREACHED();  // https://crashpad.chromium.org/bug/10
++  NOTREACHED_NORETURN();  // https://crashpad.chromium.org/bug/10
+ }
+ 
+ void SystemSnapshotMinidump::TimeZone(DaylightSavingTimeStatus* dst_status,
+@@ -192,7 +192,7 @@
+ 
+ uint64_t SystemSnapshotMinidump::AddressMask() const {
+   INITIALIZATION_STATE_DCHECK_VALID(initialized_);
+-  NOTREACHED();  // https://crashpad.chromium.org/bug/10
++  NOTREACHED_NORETURN();  // https://crashpad.chromium.org/bug/10
+ }
+ 
+ }  // namespace internal
+--- a/third_party/nasm/nasm_assemble.gni
++++ b/third_party/nasm/nasm_assemble.gni
+@@ -48,6 +48,12 @@ if (is_mac) {
+   import("//build/config/mac/mac_sdk.gni")
+ }
+ 
++declare_args() {
++  # A NASM executable to run in place of the one built from //third_party/nasm,
++  # such as the build system's own.
++  webos_nasm = ""
++}
++
+ if ((is_mac || is_ios) && (current_cpu == "x86" || current_cpu == "x64")) {
+   if (current_cpu == "x86") {
+     _nasm_flags = [ "-fmacho32" ]
+@@ -100,11 +106,20 @@ template("nasm_assemble") {
+   action_name = "${target_name}_action"
+   source_set_name = target_name
+ 
+-  compiled_action_foreach(action_name) {
++  if (webos_nasm != "") {
++    _action_type = "action_foreach"
++  } else {
++    _action_type = "compiled_action_foreach"
++  }
++  target(_action_type, action_name) {
+     # Only the source set can depend on this.
+     visibility = [ ":$source_set_name" ]
+ 
+-    tool = "//third_party/nasm"
++    if (webos_nasm != "") {
++      script = "//build/gn_run_binary.py"
++    } else {
++      tool = "//third_party/nasm"
++    }
+ 
+     forward_variables_from(invoker,
+                            [
+@@ -113,8 +128,12 @@ template("nasm_assemble") {
+                              "deps",
+                            ])
+ 
+-    # Flags.
+-    args = _nasm_flags
++    # Flags. gn_run_binary.py takes the executable first.
++    args = []
++    if (webos_nasm != "") {
++      args += [ webos_nasm ]
++    }
++    args += _nasm_flags
+     if (defined(invoker.nasm_flags)) {
+       args += invoker.nasm_flags
+     }
+--- a/build/linux/unbundle/absl_algorithm.gn
++++ b/build/linux/unbundle/absl_algorithm.gn
+@@ -20,3 +20,11 @@
+ }
+ source_set("container_test") {
+ }
++
++pkg_config("system_absl_algorithm") {
++  packages = [ "absl_algorithm" ]
++}
++
++source_set("algorithm") {
++  public_configs = [ ":system_absl_algorithm" ]
++}
+--- a/build/linux/unbundle/absl_base.gn
++++ b/build/linux/unbundle/absl_base.gn
+@@ -103,3 +103,35 @@
+ }
+ source_set("prefetch_test") {
+ }
++
++pkg_config("system_absl_dynamic_annotations") {
++  packages = [ "absl_dynamic_annotations" ]
++}
++
++source_set("dynamic_annotations") {
++  public_configs = [ ":system_absl_dynamic_annotations" ]
++}
++
++pkg_config("system_absl_fast_type_id") {
++  packages = [ "absl_fast_type_id" ]
++}
++
++source_set("fast_type_id") {
++  public_configs = [ ":system_absl_fast_type_id" ]
++}
++
++pkg_config("system_absl_log_severity") {
++  packages = [ "absl_log_severity" ]
++}
++
++source_set("log_severity") {
++  public_configs = [ ":system_absl_log_severity" ]
++}
++
++pkg_config("system_absl_raw_logging_internal") {
++  packages = [ "absl_raw_logging_internal" ]
++}
++
++source_set("raw_logging_internal") {
++  public_configs = [ ":system_absl_raw_logging_internal" ]
++}
+--- a/build/linux/unbundle/absl_container.gn
++++ b/build/linux/unbundle/absl_container.gn
+@@ -129,3 +129,11 @@
+ }
+ source_set("sample_element_size_test") {
+ }
++
++pkg_config("system_absl_layout") {
++  packages = [ "absl_layout" ]
++}
++
++source_set("layout") {
++  public_configs = [ ":system_absl_layout" ]
++}
+--- a/build/linux/unbundle/absl_log.gn
++++ b/build/linux/unbundle/absl_log.gn
+@@ -138,3 +138,35 @@
+ }
+ source_set("vlog_is_on_test") {
+ }
++
++pkg_config("system_absl_absl_vlog_is_on") {
++  packages = [ "absl_absl_vlog_is_on" ]
++}
++
++source_set("absl_vlog_is_on") {
++  public_configs = [ ":system_absl_absl_vlog_is_on" ]
++}
++
++pkg_config("system_absl_log_entry") {
++  packages = [ "absl_log_entry" ]
++}
++
++source_set("log_entry") {
++  public_configs = [ ":system_absl_log_entry" ]
++}
++
++pkg_config("system_absl_log_sink") {
++  packages = [ "absl_log_sink" ]
++}
++
++source_set("log_sink") {
++  public_configs = [ ":system_absl_log_sink" ]
++}
++
++pkg_config("system_absl_log_sink_registry") {
++  packages = [ "absl_log_sink_registry" ]
++}
++
++source_set("log_sink_registry") {
++  public_configs = [ ":system_absl_log_sink_registry" ]
++}
+--- a/build/linux/unbundle/absl_strings.gn
++++ b/build/linux/unbundle/absl_strings.gn
+@@ -136,3 +136,11 @@
+ }
+ source_set("string_view_test") {
+ }
++
++pkg_config("system_absl_charset") {
++  packages = [ "absl_charset" ]
++}
++
++source_set("charset") {
++  public_configs = [ ":system_absl_charset" ]
++}
+--- a/build/shim_headers.gni
++++ b/build/shim_headers.gni
+@@ -2,6 +2,13 @@
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
+ 
++declare_args() {
++  # Shim headers are refused in official builds, which must not use system
++  # libraries. A build of a system integrator, which takes them on purpose,
++  # can allow them.
++  shim_headers_in_official_build = false
++}
++
+ template("shim_headers") {
+   action_name = "gen_${target_name}"
+   config_name = "${target_name}_config"
+@@ -26,6 +33,9 @@
+         invoker.prefix,
+       ]
+     }
++    if (shim_headers_in_official_build) {
++      args += [ "--allow-official-build" ]
++    }
+     args += invoker.headers
+ 
+     outputs = []
+--- a/third_party/protobuf/proto_library.gni
++++ b/third_party/protobuf/proto_library.gni
+@@ -156,6 +156,14 @@
+   }
+ }
+ 
++declare_args() {
++  # A protoc executable to run in place of the one built from
++  # //third_party/protobuf, such as the build system's own. The generated C++
++  # code then links with webos_protobuf_lite, a library of the same version.
++  webos_protoc = ""
++  webos_protobuf_lite = ""
++}
++
+ if (enable_js_protobuf) {
+   import("//third_party/closure_compiler/compile_js.gni")
+ }
+@@ -180,6 +188,9 @@
+ _protoc_label = "$_this_dir:protoc($host_toolchain)"
+ _protoc_path = get_label_info(_protoc_label, "root_out_dir") + "/protoc" +
+                _host_executable_suffix
++if (webos_protoc != "") {
++  _protoc_path = webos_protoc
++}
+ _protoc_gen_js_label =
+     "//third_party/protobuf-javascript:protoc-gen-js($host_toolchain)"
+ _protoc_gen_js_path = get_label_info(_protoc_gen_js_label, "root_out_dir") +
+@@ -467,11 +478,12 @@
+     inputs = [
+       # System protoc is not used so it's necessary to build a chromium one.
+       _protoc_path,
+-
++    ]
++    if (webos_protoc == "") {
+       # Add this here as there are some protos which import descriptor.proto
+       # directly or indirectly.
+-      "//third_party/protobuf/src/google/protobuf/descriptor.proto",
+-    ]
++      inputs += [ "//third_party/protobuf/src/google/protobuf/descriptor.proto" ]
++    }
+     outputs = []
+     if (_generate_cc || _generate_with_plugin) {
+       outputs += _cc_outputs
+@@ -486,7 +498,10 @@
+       outputs += _ts_outputs
+     }
+ 
+-    deps = [ _protoc_label ]
++    deps = []
++    if (webos_protoc == "") {
++      deps += [ _protoc_label ]
++    }
+     if (host_toolchain_is_msan) {
+       deps += [ "//third_party/instrumented_libs:ld-linux($host_toolchain)" ]
+       configs = [
+@@ -496,15 +511,19 @@
+ 
+     public_deps = [ ":$_input_group_name" ]
+ 
+-    args = _relative_sources + [
+-             # Wrapper should never pick a system protoc.
+-             # Path should be rebased because |root_build_dir| for current toolchain
+-             # may be different from |root_out_dir| of protoc built on host toolchain.
+-             "--protoc",
+-             "./" + rebase_path(_protoc_path, root_build_dir),
+-             "--proto-in-dir",
+-             rebase_path(_proto_in_dir, root_build_dir),
+-           ]
++    args = _relative_sources + [ "--protoc" ]
++    if (webos_protoc != "") {
++      args += [ webos_protoc ]
++    } else {
++      # Wrapper should never pick a system protoc.
++      # Path should be rebased because |root_build_dir| for current toolchain
++      # may be different from |root_out_dir| of protoc built on host toolchain.
++      args += [ "./" + rebase_path(_protoc_path, root_build_dir) ]
++    }
++    args += [
++      "--proto-in-dir",
++      rebase_path(_proto_in_dir, root_build_dir),
++    ]
+ 
+     # TODO(crbug.com/409484308): Enable in fuzzer builds too.
+     if (treat_warnings_as_errors && !fuzzing_engine_supports_custom_main) {
+@@ -706,6 +725,8 @@
+       if (_generate_cc) {
+         if (defined(invoker.use_protobuf_full) && invoker.use_protobuf_full) {
+           public_deps += [ "$_this_dir:protobuf_full" ]
++        } else if (webos_protobuf_lite != "") {
++          public_deps += [ webos_protobuf_lite ]
+         } else {
+           public_deps += [ "$_this_dir:protobuf_lite" ]
+         }
+--- a/tools/generate_shim_headers/generate_shim_headers.py
++++ b/tools/generate_shim_headers/generate_shim_headers.py
+@@ -33,6 +33,7 @@
+   parser.add_option('--use-include-next', action='store_true')
+   parser.add_option('--outputs', action='store_true')
+   parser.add_option('--generate', action='store_true')
++  parser.add_option('--allow-official-build', action='store_true')
+ 
+   options, args = parser.parse_args(argv)
+ 
+@@ -70,7 +71,8 @@
+         if not os.path.exists(header_dir):
+           os.makedirs(header_dir)
+         with open(header_path, 'w') as f:
+-          f.write(SHIM_TEMPLATE)
++          if not options.allow_official_build:
++            f.write(SHIM_TEMPLATE)
+ 
+           if options.define:
+             for define in options.define:

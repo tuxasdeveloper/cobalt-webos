@@ -1,0 +1,144 @@
+# SPDX-License-Identifier: Apache-2.0
+
+import("//build/config/linux/pkg_config.gni")
+
+declare_args() {
+  # Play through g-media-pipeline, the webOS media pipeline. Otherwise Cobalt
+  # decodes by itself and plays the audio through PulseAudio.
+  webos_use_gmp = true
+  webos_wayland_scanner = "wayland-scanner"
+  webos_xdg_shell_xml = getenv("COBALT_WEBOS_XDG_SHELL_XML")
+  webos_shell_xml = getenv("COBALT_WEBOS_SHELL_XML")
+  webos_foreign_xml = getenv("COBALT_WEBOS_FOREIGN_XML")
+
+  # What the product reports about itself. The brand and the model come from
+  # the device tree or from DMI when empty, and the others are not reported.
+  webos_device_brand = ""
+  webos_device_model = ""
+  webos_device_model_year = ""
+  webos_device_integrator = ""
+}
+
+pkg_config("webos_shell_dependencies") {
+  packages = [
+    "glib-2.0",
+    "libpulse",
+    "luna-service2",
+    "pbnjson_cpp",
+    "wayland-client",
+    "wayland-egl",
+    "xkbcommon",
+  ]
+}
+
+if (webos_use_gmp) {
+  # g-media-pipeline's own pkg-config file has unexpanded variables, so the
+  # library is linked by name below.
+  pkg_config("webos_gmp_dependencies") {
+    packages = [ "gstreamer-1.0" ]
+  }
+
+  config("webos_gmp") {
+    defines = [ "SB_WEBOS_GMP" ]
+  }
+}
+
+template("wayland_protocol") {
+  assert(invoker.xml != "", "Set the XML path for the $target_name protocol.")
+  action(target_name) {
+    script = "generate_protocol.py"
+    inputs = [ invoker.xml ]
+    outputs = [
+      "$target_gen_dir/$target_name-client-protocol.h",
+      "$target_gen_dir/$target_name-protocol.c",
+    ]
+    args = [ webos_wayland_scanner ] +
+           rebase_path(inputs + outputs, root_build_dir)
+  }
+}
+
+wayland_protocol("xdg-shell") {
+  xml = webos_xdg_shell_xml
+}
+
+wayland_protocol("webos-shell") {
+  xml = webos_shell_xml
+}
+
+if (webos_use_gmp) {
+  wayland_protocol("webos-foreign") {
+    xml = webos_foreign_xml
+  }
+}
+
+static_library("starboard_platform") {
+  check_includes = false
+  # Keep target libraries out of Rust standard library compilation.
+  libs = [
+    "EGL",
+    "GLESv2",
+    "asound",
+    "dl",
+    "pthread",
+    "rt",
+  ]
+  sources = [
+    "$target_gen_dir/webos-shell-protocol.c",
+    "$target_gen_dir/xdg-shell-protocol.c",
+    "//starboard/shared/libjpeg/jpeg_image_decoder.cc",
+    "//starboard/shared/starboard/player/player_set_bounds.cc",
+    "application_webos.cc",
+    "audio_focus_webos.cc",
+    "audio_sink_get_min_buffer_size_in_frames.cc",
+    "audio_sink_pulse_webos.cc",
+    "foreground_webos.cc",
+    "launch_link_webos.cc",
+    "locale_webos.cc",
+    "luna_subscription.cc",
+    "media_session_webos.cc",
+    "memory_status_webos.cc",
+    "microphone_webos.cc",
+    "network_status_webos.cc",
+    "player_create_webos.cc",
+    "run_starboard_main.cc",
+    "speech_webos.cc",
+    "system_egl.cc",
+    "system_get_extensions.cc",
+    "system_get_property.cc",
+  ]
+  include_dirs = [ target_gen_dir ]
+  defines = [
+    "WEBOS_DEVICE_BRAND=\"$webos_device_brand\"",
+    "WEBOS_DEVICE_MODEL=\"$webos_device_model\"",
+    "WEBOS_DEVICE_MODEL_YEAR=\"$webos_device_model_year\"",
+    "WEBOS_DEVICE_INTEGRATOR=\"$webos_device_integrator\"",
+  ]
+  configs += [
+    ":webos_shell_dependencies",
+    "//starboard/build/config:starboard_implementation",
+  ]
+  deps = [
+    ":webos-shell",
+    ":xdg-shell",
+    "//third_party/dav1d",
+    "//third_party/libjpeg_turbo:libjpeg",
+    "//third_party/libvpx",
+  ]
+  if (webos_use_gmp) {
+    sources += [
+      "$target_gen_dir/webos-foreign-protocol.c",
+      "player_worker_handler_gmp.cc",
+    ]
+    configs += [
+      ":webos_gmp",
+      ":webos_gmp_dependencies",
+    ]
+    libs += [ "gmp-player-client" ]
+    deps += [ ":webos-foreign" ]
+  }
+  public_deps = [
+    "//starboard/egl_and_gles",
+    "//starboard/linux/shared:starboard_platform",
+    "//starboard/shared/starboard/player:video_dmp",
+  ]
+}

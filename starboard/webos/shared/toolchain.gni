@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+
+import("//build/toolchain/gcc_toolchain.gni")
+
+declare_args() {
+  webos_cc = getenv("COBALT_WEBOS_CC")
+  webos_cxx = getenv("COBALT_WEBOS_CXX")
+  webos_ar = getenv("COBALT_WEBOS_AR")
+  webos_nm = getenv("COBALT_WEBOS_NM")
+  webos_readelf = getenv("COBALT_WEBOS_READELF")
+  webos_is_clang = true
+}
+
+template("webos_toolchain") {
+  assert(webos_cc != "" && webos_cxx != "" && webos_ar != "" &&
+             webos_nm != "" && webos_readelf != "",
+         "Set the webOS target compiler and binutils commands.")
+
+  gcc_toolchain(target_name) {
+    cc = webos_cc
+    cxx = webos_cxx
+    ld = webos_cxx
+    ar = webos_ar
+    nm = webos_nm
+    readelf = webos_readelf
+
+    toolchain_args = {
+      current_cpu = invoker.cpu
+      current_os = "linux"
+      is_starboard = invoker.starboard
+      is_clang = webos_is_clang
+      use_custom_libc = invoker.starboard
+      use_sysroot = false
+      use_custom_libcxx = false
+      use_lld = webos_is_clang
+      treat_warnings_as_errors = false
+      enable_base_tracing = false
+      use_remoteexec = false
+    }
+  }
+}
