@@ -84,6 +84,12 @@ namespace {
 
 // Wayland axis units in one wheel notch.
 constexpr double kWheelNotch = 10.0;
+constexpr uint32_t kWheelRestMs = 500;
+
+// Drags with the left button, in parts of the window's height: the movement
+// that makes a press a drag, and the movement for each arrow key.
+constexpr float kDragStart = 0.015f;
+constexpr float kDragStep = 1.0f / 6;
 
 SbKey TranslateKey(uint32_t code, xkb_keysym_t symbol) {
   switch (code) {
@@ -260,6 +266,8 @@ class ApplicationWebos::Platform {
   void ReleaseButtons();
   void LeavePointer();
   void MovePointer(wl_fixed_t x, wl_fixed_t y);
+  void DragPointer();
+  void PressArrow(uint32_t code);
   void Mouse(SbInputEventType type,
              SbKey key = kSbKeyUnknown,
              SbInputVector delta = {});
@@ -305,6 +313,11 @@ class ApplicationWebos::Platform {
   std::map<uint32_t, SbKey> buttons;
   double scroll_x = 0;  // Wheel motion short of a notch.
   double scroll_y = 0;
+  uint32_t scroll_time = 0;
+  enum class Drag { kNone, kPressed, kVertical, kHorizontal };
+  Drag drag = Drag::kNone;  // The left button, see DragPointer().
+  SbInputVector drag_start = {};
+  float drag_done = 0;  // Drag motion that already became arrow keys.
   std::map<uint32_t, std::pair<wl_output*, int>> outputs;
   std::unique_ptr<SbWindowPrivate> window;
   xkb_context* xkb = nullptr;
@@ -907,11 +920,54 @@ void ApplicationWebos::Platform::MovePointer(wl_fixed_t x, wl_fixed_t y) {
     return;
   position = {static_cast<float>(wl_fixed_to_double(x) * window->scale),
               static_cast<float>(wl_fixed_to_double(y) * window->scale)};
-  Mouse(kSbInputEventTypeMove);
+  if (drag == Drag::kNone)
+    Mouse(kSbInputEventTypeMove);
+  else
+    DragPointer();
+}
+
+void ApplicationWebos::Platform::PressArrow(uint32_t code) {
+  EmitKey(code, true, false);
+  EmitKey(code, false, false);
+}
+
+// YouTube TV ignores drags, like wheel events, so a drag with the left button
+// becomes arrow keys, as if it held the page: up shows what is below, left
+// shows what is to the right. The app hears of the press only when the button
+// is let go without a drag, as a click; and of no motion meanwhile, which would
+// move its focus to whatever is under the pointer.
+void ApplicationWebos::Platform::DragPointer() {
+  const float height = static_cast<float>(window->height * window->scale);
+  const float dx = position.x - drag_start.x;
+  const float dy = position.y - drag_start.y;
+  if (drag == Drag::kPressed) {
+    if (std::max(std::fabs(dx), std::fabs(dy)) < height * kDragStart)
+      return;
+    drag = std::fabs(dy) >= std::fabs(dx) ? Drag::kVertical : Drag::kHorizontal;
+    drag_done = 0;
+  }
+  const bool vertical = drag == Drag::kVertical;
+  const float moved = vertical ? dy : dx;
+  const float step = height * kDragStep;
+  // The first key comes early, so that a flick gives one, the others at the
+  // half steps. Turning back takes more, so that a trembling hand does not
+  // press to and fro.
+  while (true) {
+    const float left = (moved - drag_done) / step;
+    if (std::fabs(left) < (drag_done == 0          ? 0.35f
+                           : left * drag_done < 0 ? 0.8f
+                                                  : 0.5f))
+      break;
+    const bool forward = left < 0;
+    drag_done += forward ? -step : step;
+    PressArrow(vertical ? (forward ? KEY_DOWN : KEY_UP)
+                        : (forward ? KEY_RIGHT : KEY_LEFT));
+  }
 }
 
 void ApplicationWebos::Platform::ReleaseButtons() {
   EmitKey(KEY_BACK, false, false);  // Back held on a mouse button.
+  drag = Drag::kNone;
   while (!buttons.empty()) {
     auto key = buttons.begin()->second;
     buttons.erase(buttons.begin());
@@ -980,11 +1036,23 @@ void ApplicationWebos::Platform::UpdatePointer(bool available) {
               p.EmitKey(KEY_BACK, pressed, false);
               return;
             }
+            if (code == BTN_LEFT) {
+              if (pressed) {
+                p.drag = Drag::kPressed;
+                p.drag_start = p.position;
+              } else if (p.drag == Drag::kPressed) {
+                p.drag = Drag::kNone;
+                p.buttons.emplace(code, kSbKeyMouse1);
+                p.Mouse(kSbInputEventTypePress, kSbKeyMouse1);
+                p.buttons.erase(code);
+                p.Mouse(kSbInputEventTypeUnpress, kSbKeyMouse1);
+              } else {
+                p.drag = Drag::kNone;
+              }
+              return;
+            }
             SbKey key;
             switch (code) {
-              case BTN_LEFT:
-                key = kSbKeyMouse1;
-                break;
               case BTN_MIDDLE:
                 key = kSbKeyMouse2;
                 break;
@@ -1002,7 +1070,7 @@ void ApplicationWebos::Platform::UpdatePointer(bool available) {
             }
           },
       .axis =
-          [](void* data, wl_pointer*, uint32_t, uint32_t axis,
+          [](void* data, wl_pointer*, uint32_t time, uint32_t axis,
              wl_fixed_t value) {
             auto& p = *static_cast<Platform*>(data);
             if (!p.pointer_focus || !p.visible)
@@ -1012,6 +1080,10 @@ void ApplicationWebos::Platform::UpdatePointer(bool available) {
             // Sending the wheel event as well would move Shorts twice.
             // A notch is 10 units; smooth wheels and touchpads send less, so
             // the motion is accumulated per axis.
+            // What is left of an earlier scroll does not count.
+            if (time - p.scroll_time > kWheelRestMs)
+              p.scroll_x = p.scroll_y = 0;
+            p.scroll_time = time;
             const bool vertical = axis == WL_POINTER_AXIS_VERTICAL_SCROLL;
             double& total = vertical ? p.scroll_y : p.scroll_x;
             const double delta = wl_fixed_to_double(value);
@@ -1021,10 +1093,8 @@ void ApplicationWebos::Platform::UpdatePointer(bool available) {
             while (total >= kWheelNotch || total <= -kWheelNotch) {
               const bool forward = total > 0;
               total -= forward ? kWheelNotch : -kWheelNotch;
-              const uint32_t code = vertical ? (forward ? KEY_DOWN : KEY_UP)
-                                             : (forward ? KEY_RIGHT : KEY_LEFT);
-              p.EmitKey(code, true, false);
-              p.EmitKey(code, false, false);
+              p.PressArrow(vertical ? (forward ? KEY_DOWN : KEY_UP)
+                                    : (forward ? KEY_RIGHT : KEY_LEFT));
             }
           }};
   wl_pointer_add_listener(pointer, &listener, this);
