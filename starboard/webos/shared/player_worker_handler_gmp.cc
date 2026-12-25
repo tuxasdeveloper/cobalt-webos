@@ -91,13 +91,27 @@ const char* GetAppId() {
 }
 
 GMP_VIDEO_CODEC GetVideoCodec(SbMediaVideoCodec codec) {
-  return codec == kSbMediaVideoCodecVp9 ? GMP_VIDEO_CODEC_VP9
-                                        : GMP_VIDEO_CODEC_NONE;
+  switch (codec) {
+    case kSbMediaVideoCodecH264:
+      return GMP_VIDEO_CODEC_H264;
+    case kSbMediaVideoCodecVp8:
+      return GMP_VIDEO_CODEC_VP8;
+    case kSbMediaVideoCodecVp9:
+      return GMP_VIDEO_CODEC_VP9;
+    default:
+      return GMP_VIDEO_CODEC_NONE;
+  }
 }
 
 GMP_AUDIO_CODEC GetAudioCodec(SbMediaAudioCodec codec) {
-  return codec == kSbMediaAudioCodecOpus ? GMP_AUDIO_CODEC_OPUS
-                                         : GMP_AUDIO_CODEC_NONE;
+  switch (codec) {
+    case kSbMediaAudioCodecAac:
+      return GMP_AUDIO_CODEC_AAC;
+    case kSbMediaAudioCodecOpus:
+      return GMP_AUDIO_CODEC_OPUS;
+    default:
+      return GMP_AUDIO_CODEC_NONE;
+  }
 }
 
 // Plays or pauses the pipeline, on the g-media-pipeline thread. Play() returns
@@ -176,9 +190,21 @@ bool GmpPlayerWorkerHandler::Load() {
     data.channels = audio_info_.number_of_channels;
     data.sampleRate = audio_info_.samples_per_second;
     data.bitsPerSample = audio_info_.bits_per_sample;
-    // For Opus this is the OpusHead.
-    data.codecData = audio_info_.audio_specific_config.data();
-    data.codecDataSize = audio_info_.audio_specific_config.size();
+    // The OpusHead for Opus, the AudioSpecificConfig for AAC.
+    const auto& config = audio_info_.audio_specific_config;
+    data.codecData = const_cast<uint8_t*>(config.data());
+    data.codecDataSize = config.size();
+    if (audio_info_.codec == kSbMediaAudioCodecAac) {
+      // Frames without ADTS headers. The pipeline frees this buffer with
+      // delete[], so it gets a copy of its own.
+      data.format = const_cast<char*>("raw");
+      data.audioObjectType = 2;  // AAC LC, if there is no configuration.
+      data.codecData = nullptr;
+      if (!config.empty()) {
+        data.codecData = new uint8_t[config.size()];
+        std::copy(config.begin(), config.end(), data.codecData);
+      }
+    }
   }
   data.ptsToDecode = position_ * 1000;
 

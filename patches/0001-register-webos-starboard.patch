@@ -28,7 +28,7 @@ Upstream-Status: Inappropriate [webOS OSE platform overlay]
      if (is_cobalt_hermetic_build) {
 --- a/starboard/linux/shared/BUILD.gn
 +++ b/starboard/linux/shared/BUILD.gn
-@@ -221,10 +221,41 @@
+@@ -221,10 +221,42 @@
      "//starboard/shared/stub/window_get_diagonal_size_in_inches.cc",
    ]
  
@@ -55,6 +55,7 @@ Upstream-Status: Inappropriate [webOS OSE platform overlay]
 +      "//starboard/shared/stub/speech_synthesis_speak.cc",
 +    ]
 +    sources += [ "//starboard/webos/shared/media_support.cc" ]
++    configs += [ "//starboard/webos/shared:webos_codecs" ]
 +  }
 +
    sources += common_player_sources
@@ -70,7 +71,7 @@ Upstream-Status: Inappropriate [webOS OSE platform overlay]
    if (is_starboard) {
      sources += [
        "//starboard/shared/starboard/loader_app_metrics.cc",
-@@ -303,6 +334,10 @@
+@@ -303,6 +335,10 @@
    }
  
    defines = []

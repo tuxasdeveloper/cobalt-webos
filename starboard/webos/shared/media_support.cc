@@ -24,13 +24,16 @@ constexpr int kMaxVideoFps = 30;
 
 }  // namespace
 
-// Start with the software decoders built into this port. Do not select formats
+// Only g-media-pipeline decodes AAC, H.264 and VP8. Do not select formats
 // based on the host CPU count or the presence of optional desktop libraries.
 bool MediaIsAudioSupported(SbMediaAudioCodec codec,
                            const MimeType*,
                            int64_t rate) {
-  return codec == kSbMediaAudioCodecOpus &&
-         rate <= kSbMediaMaxAudioBitrateInBitsPerSecond;
+  bool supported = codec == kSbMediaAudioCodecOpus;
+#if defined(SB_WEBOS_GMP)
+  supported = supported || codec == kSbMediaAudioCodecAac;
+#endif
+  return supported && rate <= kSbMediaMaxAudioBitrateInBitsPerSecond;
 }
 
 bool MediaIsVideoSupported(SbMediaVideoCodec codec,
@@ -46,7 +49,16 @@ bool MediaIsVideoSupported(SbMediaVideoCodec codec,
                            int64_t rate,
                            int fps,
                            bool texture) {
-  return codec == kSbMediaVideoCodecVp9 && profile <= 0 &&
+  bool supported = codec == kSbMediaVideoCodecVp9 && profile <= 0;
+#if defined(SB_WEBOS_GMP)
+  // H.264 Baseline, Main, Extended and High are the 8-bit 4:2:0 profiles.
+  supported =
+      supported || (codec == kSbMediaVideoCodecVp8 && profile <= 0) ||
+      (codec == kSbMediaVideoCodecH264 &&
+       (profile < 0 || profile == 66 || profile == 77 || profile == 88 ||
+        profile == 100));
+#endif
+  return supported &&
          Is8BitSDRVideo(depth, primary, transfer, matrix) &&
          width <= kMaxVideoWidth && height <= kMaxVideoHeight &&
          fps <= kMaxVideoFps &&

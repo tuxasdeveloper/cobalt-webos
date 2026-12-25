@@ -20,7 +20,14 @@ Cobalt itself is not in this repository. The port builds only the loader. The br
 - Playback: g-media-pipeline, or PulseAudio with Cobalt's own decoders
 - Luna services: application manager, audio focus, media controller, memory manager, connection manager, settings and speech
 
-Video is VP9 up to 1080p at 60 fps on the Raspberry Pi 5 and 720p at 30 fps on x86-64, decoded on the CPU. Sound is Opus. There is no DRM.
+With g-media-pipeline, the default, the port plays:
+
+- Video: H.264, VP8 and VP9, 8-bit SDR
+- Sound: AAC and Opus
+
+With PulseAudio and Cobalt's own decoders it plays only VP9 and Opus.
+
+Video goes up to 1080p at 60 fps on the Raspberry Pi 5 and 720p at 30 fps on x86-64. All of it is decoded on the CPU. There is no DRM.
 
 ## Build
 

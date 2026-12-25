@@ -43,6 +43,13 @@ if (webos_use_gmp) {
   }
 }
 
+# For media_support.cc, which is part of //starboard/linux/shared.
+config("webos_codecs") {
+  if (webos_use_gmp) {
+    defines = [ "SB_WEBOS_GMP" ]
+  }
+}
+
 template("wayland_protocol") {
   assert(invoker.xml != "", "Set the XML path for the $target_name protocol.")
   action(target_name) {
